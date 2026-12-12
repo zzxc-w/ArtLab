@@ -12,12 +12,12 @@ test('PNG palette metadata round-trips Unicode studies without changing image da
   assert.ok(Buffer.from(embedded).includes(Buffer.from('IDAT')));assert.deepEqual(original,png(),'Input bytes are not mutated');
 });
 test('invalid and corrupted PNGs cannot smuggle palette metadata',()=>{
-  assert.throws(()=>readPNGMetadata(new Uint8Array(3)),/invalid/);const corrupt=png();corrupt[20]^=1;assert.throws(()=>readPNGMetadata(corrupt),/corrupted/);assert.throws(()=>readPNGMetadata(png().slice(0,-2)),/incomplete/);assert.throws(()=>embedPNGMetadata(png(),'{}'),/ArtLab 2/);
+  assert.throws(()=>readPNGMetadata(new Uint8Array(3)),/invalid/);const corrupt=png();corrupt[20]^=1;assert.throws(()=>readPNGMetadata(corrupt),/corrupted/);assert.throws(()=>readPNGMetadata(png().slice(0,-2)),/incomplete/);assert.throws(()=>embedPNGMetadata(png(),'{}'),/valid ArtLab palette/);
 });
 test('palette files restore exact JSON and ArtLab PNGs while generic images route to extraction',async()=>{
   const study=createDefaultStudy(),json=serializeStudy(study),encoded=embedPNGMetadata(png(),json);
   assert.deepEqual(await readPaletteFile(new File([json],'palette.json',{type:'application/json'})),study);
   assert.deepEqual(await readPaletteFile(new File([encoded],'palette.png',{type:'image/png'})),study);
   assert.equal(await readPaletteFile(new File([png()],'image.png',{type:'image/png'})),null);assert.equal(await readPaletteFile(new File(['jpeg'],'image.jpg',{type:'image/jpeg'})),null);
-  await assert.rejects(()=>readPaletteFile(new File(['{}'],'bad.json')),/ArtLab 2/);
+  await assert.rejects(()=>readPaletteFile(new File(['{}'],'bad.json')),/valid ArtLab palette/);
 });

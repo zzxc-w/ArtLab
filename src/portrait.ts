@@ -120,7 +120,7 @@ function colorTable(study:Study,editable:Ramp[],smoothForms=false):Uint8Array{
 }
 function paint(map:PortraitMap,study:Study,editable:Ramp[],interactive:boolean):HTMLCanvasElement{
  const start=performance.now(),quality:Quality=interactive?'interactive':'final',scale=interactive?Math.min(1,INTERACTIVE_EDGE/map.height):1,width=Math.round(map.width*scale),height=Math.round(map.height*scale);
- const key=JSON.stringify([map.width,map.height,width,height,editable.slice(0,4),study.light,study.shading,study.shadowStyle,study.values]),known=rendered.get(key);
+ const key=JSON.stringify([map.width,map.height,width,height,editable.slice(0,6),study.light,study.shading,study.shadowStyle,study.values]),known=rendered.get(key);
  if(known){stats={quality,renderMs:performance.now()-start,pixelCount:width*height,castSamples:0,tablesMs:0,castsMs:0,pixelsMs:0};return known;}
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const context=canvas.getContext('2d')!,pixels=context.createImageData(width,height),out=pixels.data;
  const tablesStart=performance.now(),colors=colorTable(study,editable),formColors=study.shading==='cel'&&study.shadowStyle!=='graphic'?colorTable(study,editable,true):null,tablesMs=performance.now()-tablesStart;

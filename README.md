@@ -1,4 +1,4 @@
-# ArtLab 2.0
+# ArtLab 3.0
 
 A standalone color and lighting studio for illustrators, companion to [FoldLight](https://zzxc-w.github.io/FoldLight/). ArtLab has its own TypeScript/Vite project, assets, Git repository, local storage, and scope-specific offline cache. FoldLight is not a runtime dependency and its source is unchanged.
 
@@ -6,20 +6,17 @@ A standalone color and lighting studio for illustrators, companion to [FoldLight
 
 ## Use the studio
 
-- Edit up to eight named base colors with the saturation/value field, hue slider, native picker, or exact HSV, HEX, and RGB values. The saturation/value field also accepts arrow keys, with Shift for larger steps.
-- Each base color generates Highlight, Halftone, Base, Shadow, and Reflected light. Tap any color to copy its HEX. The base anchor remains unchanged by lighting controls.
-- **Live lighting** is off by default and remembers your choice on this device. The light handle is locked. Adjust the lighting controls, then press **Apply lighting** once; palette edits still update with the last applied light. Pending lighting edits do not enter autosave, library entries, or exports. Turning Live lighting on applies the pending controls and enables dragging.
-- With Live lighting on, drag the gold key light to change its angle. **Front depth** tilts it toward the viewer. Dragging uses a lighter preview and returns to full quality on release. Arrow keys on the focused light adjust angle/depth; Home resets its position. Face, hair locks, and clothing folds share the source direction. Cast shadows are limited to meaningful foreground overlaps, rather than treating every small bump as an occluder.
-- **Base colors** switches the key off and restores it on a second press. Material interiors then show their chosen base colors without painted lighting. Moving an inactive source updates the guide without rerasterizing the artwork.
-- Start from Soft studio, Sunlight, Moonlight, Sunset, or Overcast, then adjust temperature, strength, shadow depth, shadow hue drift, saturation, reflected color, bounce, angle, and front depth.
-- Open **Palette looks** above the preview for eight color stories: Clear anime / 日系赛璐璐, Soft pastel / 柔和粉彩, Coastal light / 清透海盐, Warm nostalgic / 暖调复古, Muted illustration / 低饱和插画, Vivid pop / 高彩撞色, Night neon / 霓虹夜色, and Earthy paint / 自然厚涂. These apply only to unlocked base colors and keep the current light and finish.
-- **Shadow & finish** offers Anime cel / 赛璐璐, Soft painted / 半厚涂, Graphic contrast / 平面插画, and Luminous color / 清透光感. They adjust the shading and lighting-ramp treatment while preserving every base color and source position. Palette and finish presets can be combined independently.
-- Compare cel and softly painted lighting on an original game-anime portrait. The first five materials map to skin, all hair, the outer jacket, gold hardware and irises, and backdrop. Armor, undershirt, straps, and eye whites remain fixed neutrals. Material ownership comes from a separate flat-color source rather than guessing from a shaded painting; linework stays independent of the fill colors. Pure black, white, and saturated edits use the selected color directly. The backdrop also displays its exact selected base. Materials shows all study colors as spheres. Values removes hue for a luminance study.
-- Broad chest/rib, shoulder, arm, and sleeve forms have smooth lighting transitions even in Cel mode. Collars, lapels, and armor use rounded, tilted volumes without artificial walls at shape-mask edges. Overlapping hair locks blend into a shared continuous surface. Form normals and cast shadows derive from that same final depth field. These forms are independent of paint color, so gray/black inner clothing receives the same underlying anatomical volume as the jacket. Graphic contrast keeps its deliberately hard bands.
-- Generate analogous, complementary, split complementary, triadic, or monochromatic harmonies around the selected anchor. Locks preserve base colors during harmony generation and image extraction. Locked base colors can still be edited manually, and their lighting ramps still respond to the light.
-- Extract dominant colors from a local PNG, JPEG, WebP, or other browser-decodable raster image. Transparent pixels are ignored. Extraction replaces only unlocked materials. SVG is intentionally rejected. Images stay in this browser and are not uploaded.
-- Undo/redo study edits with the visible buttons, or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z when not typing in an input.
-- Save up to 30 full studies in the local library. Each includes colors, locks, light, preview settings, and theme. Browser storage is not cloud sync; export backups for another device.
+ArtLab finds the colours to paint with: pick a base colour for each part of a character, set a lighting environment, and read off the highlight, halftone, shadow and reflected light that base becomes.
+
+- **3D character (default).** An anime character built from Blender Studio's CC0 base meshes, rendered with toon shading. Light, form shadows and cast shadows (hair on the face, collar on the neck) are correct from any angle. Every part has its own base colour: **Skin, Hair, Eyes, Jacket, Inner top, Straps, Metal**. Tap a part in **Character colours** (or in the Colours tab) to edit it. Drag the character sideways to turn it; double-click resets the turn.
+- **2D painting** keeps the original flat illustration with its approximate 2.5D lighting. Skin, hair, jacket, metal/irises and inner top map to its regions; the environment colour is its backdrop. **Materials** shows every colour as a sphere.
+- **Drag the sun.** It stays exactly under your finger, Pencil or mouse while it moves over an invisible sphere around the subject: toward the centre lights from the front, the dotted circle is a pure side light. A drag started on a dimmed (back) sun moves a light behind the subject, for rim light. Lighting is always live; there is no Apply step. Arrow keys on the focused sun turn it, Page Up/Down move it toward the front or back, Home resets.
+- **Environment colour** (环境色) is the surroundings: it fills every shadow and is the backdrop. Pick your own black-blue-purple for a night scene and the shadows deepen and cool accordingly; a bright snowfield lifts them. **Light colour** tints highlights and the lit side. Quick chips cover common skies, rooms, lamps and neon.
+- **Scenes** (场景预设) set complete environments: Clear daylight, Golden hour, Overcast, Indoor lamp, Moonlit night, Neon night, Forest shade, Backlit rim, Snowfield and Stage spotlight.
+- **Shadow & finish** offers Anime cel / 赛璐璐, Soft painted / 半厚涂, Graphic contrast / 平面插画 and Luminous colour / 清透光感; **Fine-tune the colours** has shadow depth, hue drift, saturation and environment bounce. **Base colors** turns the key off (every part shows exactly its base); **Values** removes hue.
+- **Palette looks** (eight colour stories), **harmonies** around the selected colour and **colours from an image** replace unlocked base colours only; locks keep the rest.
+- The five swatches under the preview are the selected colour's ramp in this light. The 3D character is painted with exactly these swatches, so what you see is what you can copy. Tap any swatch to copy its HEX.
+- Undo/redo, a 30-study local library, and up to twelve colours per study.
 
 ## Import and export
 
@@ -49,21 +46,19 @@ node scripts/run.mjs preview --port 4180
 node scripts/run.mjs browser
 ```
 
-The complete static application is in `dist/`. Serve it over HTTPS or localhost; `file://` does not support modules or PWA installation. No backend, account, external fonts, CDN, or AI API is used. The relative build works at a project subpath.
+The complete static application is in `dist/`. Serve it over HTTPS or localhost; `file://` does not support modules or PWA installation. No backend, account, external fonts, CDN, or AI API is used. The runtime dependency is three.js (MIT); the character derives from Blender Studio's CC0 Human Base Meshes (see `public/THIRD_PARTY.txt`). The relative build works at a project subpath.
 
 ## iPad and offline use
 
-Open the published site in Safari, then **Share → Add to Home Screen**. Open once online and wait for **App ready for offline use** in Help. The production service worker caches the complete app, assets, and icons. Image extraction, editing, saved palettes, and exports can then work offline. Development mode does not install a worker.
+Open the published site in Safari, then **Share → Add to Home Screen**. Open once online and wait for **App ready for offline use** in Help. The production service worker caches the complete app, assets, and icons. The 3D character, image extraction, editing, saved palettes, and exports then work offline. Development mode does not install a worker.
 
-The header uses standard Apple status-bar behavior and safe-area spacing. Narrow layouts provide separate Colors and Lighting drawers; the preview and palette remain available in the main workspace. Light, Dark, and Device theme preferences are remembered.
+The header uses standard Apple status-bar behavior and safe-area spacing. Narrow layouts open the studio panel as a drawer from the Colours or Light buttons; the preview and palette remain available in the main workspace. Light, Dark, and Device theme preferences are remembered.
 
-Updates download in the background and activate after all ArtLab tabs/Home Screen windows close and reopen. Offline caches are isolated by app name and URL scope. ArtLab uses `artlab.study.v2` and `artlab.library.v2`; it does not read or write FoldLight's storage. Clearing browser data can remove both palettes and offline files.
+Updates download in the background and activate after all ArtLab tabs/Home Screen windows close and reopen. Offline caches are isolated by app name and URL scope. ArtLab uses `artlab.study.v3` and `artlab.library.v3` (reading v2 once to migrate); it does not read or write FoldLight's storage. Clearing browser data can remove both palettes and offline files.
 
 ## Validation
 
-**52 logic/data tests and 27 production browser check groups passed on Windows Chrome.** Color/data tests cover sRGB/HSV/HEX, D65 Oklab, gamut mapping, lighting ramps, locks, extraction, import validation, storage errors, PNG/JSON round-trips, and migration. Functional browser checks cover actual canvas RGB at 17 source-art landmarks, black/white and saturated edits, material isolation, source reversal, manual drafts and Apply/Discard, remembered live preference, full-quality exports, interactive refinement, themes, responsive drawers, offline reload, and missing-asset recovery.
-
-The lighting regressions inspect the actual assembled portrait rather than only isolated geometry helpers: 105,786 clean texels verify that normals match the final depth, and more than 174,000 body-neighbor pairs check continuity. Actual Canvas comparisons cover 12 Painted views (above, below, left and right at three front depths) plus four Cel chest views. A zero-key pass validates pixel footprints; guards exclude ink/material boundaries and genuine cast edges. These checks catch the interior normal flips and narrow form stripes that the previous sparse 30-view tests missed. Unit tests also verify pigment-independent geometry, depth/normal agreement at silhouettes and holes, one-pixel hair tips, receiver-only shadow interpolation, and linear-light body blending.
+**56 logic/data tests and 34 production browser checks pass** (headless Chrome on Linux; earlier releases were also checked on Windows Chrome). New in v3: the shipped character decodes with valid geometry; each base colour recolours only its own part of the 3D render (pixel probes at interior points of every part); with the key off every part shows exactly its base colour; the sun handle stays under the pointer while dragging (0 px offset) and a pointer on the handle round-trips to the same light; environment colour sets the exact backdrop and deepens every shadow when darker; light colour changes highlights; all ten scenes render distinctly; turning; ArtLab 2 files migrate (temperature → light colour). The ArtLab 2 checks of the 2D painting (landmark pixels, hair-lock normals, collar/chest coherence, depth/normal agreement, smooth body transitions, exact flat bases) still run against the 2D painting.
 
 ```sh
 npm run build
@@ -71,15 +66,9 @@ npm run preview -- --port 4180
 TEST_URL=http://127.0.0.1:4180/ npm run test:browser
 ```
 
-For PowerShell set `$env:TEST_URL='http://127.0.0.1:4180/'` before the browser command. Browser tests use installed Chrome and a fresh context. Reports, screenshots, and exports go to ignored `test-results/`.
+Actual iPad Safari, Pencil, Home Screen installation and Safari's download/share flows remain manual checks (see `MANUAL_TESTING.md`). Colour output is sRGB, without ICC management. The colour model is tuned for illustration, not spectral prediction.
 
-Actual iPad Safari, Pencil, Home Screen installation, and Safari's download/share flows remain manual checks. Color output is sRGB, without ICC profile management, HDR, CMYK, alpha editing, cloud sync, or source-image editing. Image extraction is a dominant-color approximation; it does not infer semantic skin/hair/material regions. Portrait lighting uses a flat illustration, independent linework, and continuous authored surfaces for hair locks, face, and clothing folds. Foreground hair can cast onto face/clothing, and the head can cast onto the neck; small slopes shade locally without producing noisy terrain shadows. This is an approximate 2.5D study: hidden geometry and distant off-screen occluders are not represented. Lighting off is a true flat-color palette check.
-
-v2.6.0 replaces the depth construction behind the remaining rectangular and patchy lighting. The former polygon plateaus and nearest-lock switches could produce abrupt depth or normal changes inside a single paint region; independent analytic normals also disagreed with the depth used for shadows. Rounded body volumes, continuously blended hair relief, and normals derived from the final filtered depth remove those discontinuities. Filtering follows geometric surfaces across pigment boundaries and respects actual foreground overlaps. Manual/live controls, adaptive preview quality, exact unlit fills, and independent ink remain. Exports use the last applied light and full render quality. Existing version-2 JSON, palette PNGs, saved studies, and libraries stay compatible.
-
-The runtime flat-color artwork is [src/assets/portrait-flats.png](src/assets/portrait-flats.png), edited from the original using the built-in image generation tool. Its [edit prompt](src/assets/portrait-flats-prompt.txt) records the unlit-material brief. The earlier shaded [original](src/assets/game-portrait.png) and [generation prompt](src/assets/portrait-prompt.txt) remain as source references and are not used as runtime albedo. Wuthering Waves and Arknights informed the broad contemporary anime-game direction; no franchise character or game asset is included.
-
-The color engine uses the standard sRGB transfer curve and [Ottosson's D65 Oklab matrices](https://bottosson.github.io/posts/oklab/). Lighting blends in linear light and uses perceptual adjustments with chroma reduction for sRGB gamut mapping. Its ramp model is deliberately tuned for illustration rather than photometric prediction.
+v3.0 replaces the guessed-depth portrait as the default with a real 3D character, so shadows are correct everywhere; makes lighting always live with a pointer-anchored sun (fixing the Pencil drag, which used to drift away from the pen and stutter on a delayed full-quality redraw); replaces "surrounding colour" with an environment colour that drives shadow value and hue; adds a light colour; rebuilds the scene presets; and merges the two side panels into one tabbed panel. Existing studies, libraries, JSON and palette PNGs from ArtLab 2 still open.
 
 ## Architecture and deployment
 
@@ -98,14 +87,18 @@ Dragging temporarily uses a 480-pixel source raster and restores the 820-pixel f
 src/main.ts       UI, accessible controls, undo/redo, import sequencing
 src/color.ts      Pure color conversions, harmonies, and lighting ramps
 src/preview.ts    Preview composition, analytic material spheres
-src/portrait.ts   Cached color response, preview quality, cross-surface casts
+src/character3d.ts 3D character: FLMP decoding, toon shader painting each part with its ramp, shadows, outlines, probes
+src/portrait.ts   2D painting: cached color response, preview quality, cross-surface casts
 src/portrait-model.ts Hard material decoding, palette sampling, cast ownership
 src/portrait-geometry.ts Spatial collar ownership, chest/limb/panel volumes, hair and folds
 src/portrait-render-utils.ts Receiver-aware cast reconstruction and linear-light form blending
 src/assets/       Flat portrait, original reference, and generation briefs
 src/lighting.ts   Shared source vector, normal response, and ramp sampling
 src/styles.ts     Independent palette looks and shadow-finish presets
-src/library.ts    Versioned validation and independent local persistence
+src/library.ts    Scenes, character materials, versioned validation (v2 → v3 migration), local persistence
+src/layout.css    Two-column layout, tabbed studio panel, environment and scene controls
+tools/blender/    Blender (bpy) scripts that build the 3D character
+public/models/    The character model (.flmp)
 src/extract.ts    Bounded image decoding and perceptual color extraction
 src/io.ts         Palette PNG metadata and local import/export
 src/style.css     FoldLight-inspired themes, panels, responsive safe areas

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {paletteStyles,shadowStyles,applyPaletteStyle,applyShadowStyle} from '../src/styles.ts';
 import {createDefaultStudy,serializeStudy,parseStudyJSON} from '../src/library.ts';
 
-test('curated illustration palettes provide distinct valid five-material color sets',()=>{
+test('curated illustration palettes provide distinct valid seven-material color sets',()=>{
   assert.equal(paletteStyles.length,8);assert.equal(new Set(paletteStyles.map(p=>p.id)).size,8);
   assert.equal(new Set(paletteStyles.map(p=>p.colors.join(','))).size,8);
   for(const preset of paletteStyles){
-    assert.equal(preset.colors.length,5);assert.ok(preset.colors.every(hex=>/^#[0-9A-F]{6}$/.test(hex)));
+    assert.equal(preset.colors.length,7);assert.ok(preset.colors.every(hex=>/^#[0-9A-F]{6}$/.test(hex)));
     assert.ok(preset.name&&preset.subtitle&&preset.description);
     const study=createDefaultStudy();study.colors=applyPaletteStyle(study.colors,preset.id);
     assert.deepEqual(parseStudyJSON(serializeStudy(study)),study);
@@ -32,12 +32,12 @@ test('palette presets safely cover one to eight materials and ignore unknown pre
 });
 test('shadow styles preserve palettes and source position while selecting useful rendering controls',()=>{
   assert.deepEqual(shadowStyles.map(p=>p.id),['anime','soft','graphic','luminous']);
-  const study=createDefaultStudy();study.light.temperature=-.6;study.light.direction=115;study.light.elevation=71;study.light.ambient='#9876AB';study.colors[0].locked=true;
+  const study=createDefaultStudy();study.light.keyColor='#A9C2FF';study.light.direction=115;study.light.elevation=71;study.light.ambient='#9876AB';study.colors[0].locked=true;
   const before=structuredClone(study),signatures=new Set<string>();
   for(const preset of shadowStyles){
     const result=applyShadowStyle(study,preset.id);assert.equal(result.shadowStyle,preset.id);assert.equal(result.shading,preset.shading);
     assert.deepEqual(result.colors,study.colors);assert.notEqual(result.colors,study.colors);assert.equal(result.selected,study.selected);
-    for(const key of ['temperature','direction','elevation','ambient'] as const)assert.equal(result.light[key],study.light[key]);
+    for(const key of ['keyColor','direction','elevation','ambient'] as const)assert.equal(result.light[key],study.light[key]);
     assert.deepEqual(parseStudyJSON(serializeStudy(result)),result);signatures.add(JSON.stringify([result.shading,result.light]));
   }
   assert.equal(signatures.size,4);assert.deepEqual(study,before);

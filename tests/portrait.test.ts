@@ -66,7 +66,9 @@ test('editing one semantic material leaves other materials and fixed costume neu
  }
  const userRamps=[...original.slice(0,4),buildRamp('#FF0000',light),buildRamp('#00FF00',light),buildRamp('#0000FF',light),buildRamp('#FFFF00',light)];
  const portrait=buildPortraitRamps(userRamps,light);
- assert.equal(portrait.length,7);assert.deepEqual(portrait.slice(4).map(r=>r.base),[...FIXED_PORTRAIT_COLORS]);
+ // Index 5 (the Inner top material) paints the dark undershirt; armour and eye whites stay fixed neutrals.
+ assert.equal(portrait.length,7);assert.equal(portrait[4].base,'#00FF00');assert.deepEqual(portrait.slice(5).map(r=>r.base),[...FIXED_PORTRAIT_COLORS.slice(1)]);
+ assert.deepEqual(buildPortraitRamps(userRamps.slice(0,5),light).slice(4).map(r=>r.base),[...FIXED_PORTRAIT_COLORS],'without an inner top, all neutrals stay fixed');
 });
 
 test('flat-asset decoding preserves small material regions and makes opaque interiors truly opaque',()=>{

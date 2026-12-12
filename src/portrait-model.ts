@@ -65,10 +65,11 @@ export function decodePortraitImage(source:Uint8ClampedArray,width:number,height
  return {materials,ink,alpha};
 }
 
-/** Backdrop and extra study swatches cannot replace fixed costume neutrals. */
+/** Editable regions: skin, hair, jacket, metal/irises (0–3), backdrop (4, drawn by the preview)
+ * and, when given, the dark undershirt (5). Grey armour and eye whites stay fixed neutrals. */
 export function buildPortraitRamps(editable:readonly Ramp[],light:LightSettings):Ramp[] {
  const colors=DEFAULT_BASES.map((base,id)=>editable[id]||editable[0]||buildRamp(base,light));
- return [...colors,...FIXED_PORTRAIT_COLORS.map(base=>buildRamp(base,light))];
+ return [...colors,editable[5]||buildRamp(FIXED_PORTRAIT_COLORS[0],light),...FIXED_PORTRAIT_COLORS.slice(1).map(base=>buildRamp(base,light))];
 }
 
 /** Paint an albedo directly from its semantic color. In particular, black and
