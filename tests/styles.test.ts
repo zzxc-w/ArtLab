@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {paletteStyles,shadowStyles,applyPaletteStyle,applyShadowStyle} from '../src/styles.ts';
 import {createDefaultStudy,serializeStudy,parseStudyJSON} from '../src/library.ts';
 
-test('curated illustration palettes provide distinct valid seven-material color sets',()=>{
+test('curated illustration palettes provide distinct valid eight-material color sets',()=>{
   assert.equal(paletteStyles.length,8);assert.equal(new Set(paletteStyles.map(p=>p.id)).size,8);
   assert.equal(new Set(paletteStyles.map(p=>p.colors.join(','))).size,8);
   for(const preset of paletteStyles){
-    assert.equal(preset.colors.length,7);assert.ok(preset.colors.every(hex=>/^#[0-9A-F]{6}$/.test(hex)));
+    assert.equal(preset.colors.length,8);assert.ok(preset.colors.every(hex=>/^#[0-9A-F]{6}$/.test(hex)));
     assert.ok(preset.name&&preset.subtitle&&preset.description);
     const study=createDefaultStudy();study.colors=applyPaletteStyle(study.colors,preset.id);
     assert.deepEqual(parseStudyJSON(serializeStudy(study)),study);

@@ -8,13 +8,11 @@ export interface LightSettings {
 }
 export interface Ramp { base:Hex; highlight:Hex; halftone:Hex; shadow:Hex; reflected:Hex }
 export type Harmony = 'analogous'|'complementary'|'split'|'triadic'|'monochrome';
-export type Preview = 'character'|'portrait'|'spheres';
+export type Preview = 'portrait'|'spheres';
 export type Theme = 'system'|'dark'|'light';
 export type ShadowStyle = 'anime'|'soft'|'graphic'|'luminous';
 export interface Study {
   name:string; colors:Swatch[]; selected:string; light:LightSettings;
   shading:'cel'|'smooth'; shadowStyle:ShadowStyle; preview:Preview; values:boolean; theme:Theme;
-  /** Character turn in degrees (3D preview only). */
-  turn:number;
 }
 export interface SavedPalette { id:string; name:string; createdAt:string; study:Study }

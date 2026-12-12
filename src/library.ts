@@ -33,14 +33,15 @@ export const characterMaterials=[
   {id:'eyes',name:'Eyes',hex:'#E2A43A'},
   {id:'jacket',name:'Jacket',hex:'#4FA7A3'},
   {id:'inner',name:'Inner top',hex:'#2E2B35'},
-  {id:'straps',name:'Straps',hex:'#1F1C23'},
+  {id:'straps',name:'Straps & trim',hex:'#1F1C23'},
   {id:'metal',name:'Metal',hex:'#E2B04A'},
+  {id:'armor',name:'Armour',hex:'#A29DA8'},
 ] as const;
 export const MAX_COLORS=12;
 
 export function createDefaultStudy():Study {
   return {name:'Untitled color study',colors:characterMaterials.map(c=>({...c,locked:false})),
-    selected:'skin',light:{...defaultLight},shading:'cel',shadowStyle:'anime',preview:'character',values:false,theme:'system',turn:-18};
+    selected:'skin',light:{...defaultLight},shading:'cel',shadowStyle:'anime',preview:'portrait',values:false,theme:'system'};
 }
 const studyKey='artlab.study.v3',legacyStudyKey='artlab.study.v2',libraryKey='artlab.library.v3',legacyLibraryKey='artlab.library.v2';
 const ranges:Record<Exclude<keyof LightSettings,'ambient'|'keyColor'>,[number,number]>={strength:[0,1],shadow:[0,1],hueShift:[-45,45],saturation:[0,1.5],bounce:[0,1],direction:[-180,180],elevation:[-80,85]};
@@ -49,7 +50,8 @@ const validId=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9_-]{1,64}$/
 const validName=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=40&&!/[\u0000-\u001f\u007f]/.test(v);
 const hex=(v:unknown):string|null=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toUpperCase():null;
 const inRange=(v:unknown,[min,max]:[number,number])=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
-const previews=['character','portrait','spheres'];
+// 'character' was the short-lived 3D preview of the 3.0 beta; it opens on the painting.
+const previews=['portrait','spheres'],readPreview=(v:unknown)=>v==='character'?'portrait':v;
 
 /** Version 2 lights used a temperature slider, a 10–80° front depth and could omit elevation. */
 function readLight(v:Record<string,unknown>,strict:boolean):LightSettings|null {
@@ -73,13 +75,13 @@ function validColors(v:unknown):v is Swatch[] {
 function readStudy(v:unknown):Study|null {
   if(!object(v)||!validName(v.name)||!validColors(v.colors)||!object(v.light))return null;
   const light=readLight(v.light,true);if(!light)return null;
-  if(!['cel','smooth'].includes(String(v.shading))||!previews.includes(String(v.preview))||!['system','light','dark'].includes(String(v.theme))||typeof v.values!=='boolean')return null;
+  if(!['cel','smooth'].includes(String(v.shading))||!previews.includes(String(readPreview(v.preview)))||!['system','light','dark'].includes(String(v.theme))||typeof v.values!=='boolean')return null;
   if(Object.hasOwn(v,'shadowStyle')&&!['anime','soft','graphic','luminous'].includes(String(v.shadowStyle)))return null;
   const colors=(v.colors as Swatch[]).map(c=>({id:c.id,name:c.name.trim(),hex:hex(c.hex)!,locked:c.locked}));
   if(typeof v.selected!=='string'||!colors.some(c=>c.id===v.selected))return null;
   return {name:(v.name as string).trim(),colors,selected:v.selected,light,shading:v.shading as Study['shading'],
-    shadowStyle:(v.shadowStyle as Study['shadowStyle'])??(v.shading==='smooth'?'soft':'anime'),preview:v.preview as Study['preview'],
-    values:v.values,theme:v.theme as Study['theme'],turn:inRange(v.turn,[-180,180])?v.turn as number:-18};
+    shadowStyle:(v.shadowStyle as Study['shadowStyle'])??(v.shading==='smooth'?'soft':'anime'),preview:readPreview(v.preview) as Study['preview'],
+    values:v.values,theme:v.theme as Study['theme']};
 }
 function validStudy(v:unknown):v is Study {return readStudy(v)!==null;}
 
@@ -107,10 +109,9 @@ export function validateStudy(value:unknown):Study {
   if(value.shading==='cel'||value.shading==='smooth')result.shading=value.shading;
   result.shadowStyle=result.shading==='smooth'?'soft':'anime';
   if(['anime','soft','graphic','luminous'].includes(String(value.shadowStyle)))result.shadowStyle=value.shadowStyle as Study['shadowStyle'];
-  if(previews.includes(String(value.preview)))result.preview=value.preview as Study['preview'];
+  if(previews.includes(String(readPreview(value.preview))))result.preview=readPreview(value.preview) as Study['preview'];
   if(value.theme==='system'||value.theme==='light'||value.theme==='dark')result.theme=value.theme;
   if(typeof value.values==='boolean')result.values=value.values;
-  if(inRange(value.turn,[-180,180]))result.turn=value.turn as number;
   return result;
 }
 export function serializeStudy(study:Study):string {
@@ -129,9 +130,8 @@ export function loadStudy():Study {
   try{
     const current=localStorage.getItem(studyKey);
     if(current)return validateStudy(JSON.parse(current));
-    // A study saved by ArtLab 2 keeps its colours and light; it opens on the new 3D character.
     const legacy=localStorage.getItem(legacyStudyKey);
-    if(legacy){const study=validateStudy(JSON.parse(legacy));study.preview='character';return study;}
+    if(legacy)return validateStudy(JSON.parse(legacy));
   }catch{}
   return createDefaultStudy();
 }

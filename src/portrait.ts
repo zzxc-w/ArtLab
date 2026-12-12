@@ -1,9 +1,9 @@
 import type {LightSettings,Ramp,Study} from './types';
 import {getLightVector} from './lighting';
-import {decodePortraitImage,buildPortraitRamps,samplePortraitSurface,portraitOcclusion,canCastPortraitShadow,PORTRAIT_INK} from './portrait-model';
+import {decodePortraitImage,splitPortraitMaterials,buildPortraitRamps,samplePortraitSurface,portraitOcclusion,receivesPortraitShadow,PORTRAIT_INK} from './portrait-model';
 import {buildPortraitGeometry} from './portrait-geometry';
 import {mixPortraitByte,sampleReceiverCast} from './portrait-render-utils';
-type PortraitMap={width:number;height:number;materials:Uint8Array;ink:Uint8Array;alpha:Uint8Array;depth:Float32Array;normals:Float32Array;surfaces:Uint8Array;formBlend:Uint8Array};
+type PortraitMap={width:number;height:number;materials:Uint8Array;ink:Uint8Array;alpha:Uint8Array;depth:Float32Array;castDepth:Float32Array;castSurfaces:Uint8Array;normals:Float32Array;surfaces:Uint8Array;formBlend:Uint8Array};
 type CastMap={values:Uint8Array;samples:number};
 type CastPlan={width:number;height:number;owners:Uint8Array;indices:Uint32Array;receivers:Uint32Array;uniform:Uint8Array;x0:Uint32Array;x1:Uint32Array;tx:Float64Array;y0:Uint32Array;y1:Uint32Array;ty:Float64Array;readX:Uint32Array;readY:Uint32Array};
 type Quality='interactive'|'final';
@@ -37,7 +37,7 @@ function mapFor(edge:number):PortraitMap|null{
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const context=canvas.getContext('2d',{willReadFrequently:true});if(!context)throw new Error('Canvas illustration rendering is unavailable.');
  context.drawImage(original,0,0,width,height);
- const decoded=decodePortraitImage(context.getImageData(0,0,width,height).data,width,height),geometry=buildPortraitGeometry(decoded.materials,decoded.alpha,width,height),map={width,height,...decoded,...geometry};
+ const raw=decodePortraitImage(context.getImageData(0,0,width,height).data,width,height),decoded={...raw,materials:splitPortraitMaterials(raw.materials,width,height)},geometry=buildPortraitGeometry(decoded.materials,decoded.alpha,width,height,decoded.ink),map={width,height,...decoded,...geometry};
  maps.set(edge,map);while(maps.size>2){const old=[...maps.keys()].find(key=>key!==PREVIEW_EDGE&&key!==edge);if(old===undefined)break;maps.delete(old);}return map;
 }
 function castPlan(map:PortraitMap,stride:number):CastPlan {
@@ -45,7 +45,7 @@ function castPlan(map:PortraitMap,stride:number):CastPlan {
  const width=Math.ceil(map.width/stride),height=Math.ceil(map.height/stride),owners=new Uint8Array(width*height).fill(255),indices=new Uint32Array(width*height),receivers:number[]=[];
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const px=Math.min(map.width-1,x*stride+Math.floor(stride/2)),py=Math.min(map.height-1,y*stride+Math.floor(stride/2)),index=py*map.width+px,c=y*width+x;indices[c]=index;
-  if(map.alpha[index]<180)continue;owners[c]=map.surfaces[index];if(canCastPortraitShadow(owners[c],1))receivers.push(c);
+  if(map.alpha[index]<180)continue;owners[c]=map.surfaces[index];if(receivesPortraitShadow(owners[c]))receivers.push(c);
  }
  const x0=new Uint32Array(map.width),x1=new Uint32Array(map.width),tx=new Float64Array(map.width),y0=new Uint32Array(map.height),y1=new Uint32Array(map.height),ty=new Float64Array(map.height);
  for(let x=0;x<map.width;x++){const p=clamp((x-stride/2)/stride,0,width-1);x0[x]=Math.floor(p);x1[x]=Math.min(width-1,x0[x]+1);tx[x]=p-x0[x];}
@@ -68,7 +68,7 @@ function castMap(map:PortraitMap,light:LightSettings,interactive=false):CastMap{
  const stride=interactive?4:2,plan=castPlan(map,stride),cw=plan.width,ch=plan.height,coarse=new Uint8Array(cw*ch),surface=plan.owners;let samples=0;
  for(const c of plan.receivers){
   const index=plan.indices[c],x=index%map.width,y=Math.floor(index/map.width);
-  coarse[c]=Math.round(clamp(portraitOcclusion(map.depth,map.alpha,map.width,map.height,x,y,light,map.surfaces))*255);samples++;
+  coarse[c]=Math.round(clamp(portraitOcclusion(map.castDepth,map.alpha,map.width,map.height,x,y,light,map.surfaces,map.castSurfaces))*255);samples++;
  }
  // Receiver-local penumbra removes ray-grid stair steps without changing ink
  // or material ownership. No filter is applied to the categorical color map.
@@ -94,7 +94,7 @@ function castMap(map:PortraitMap,light:LightSettings,interactive=false):CastMap{
     values[index]=Math.round((va*(1-tx)+vb*tx)*(1-ty)+(vc*(1-tx)+vd*tx)*ty);continue;
    }
    const sample=sampleReceiverCast(softened,surface,cw,ch,plan.x0[x]+tx,plan.y0[y]+ty,receiver);
-   if(sample===null){values[index]=Math.round(clamp(portraitOcclusion(map.depth,map.alpha,map.width,map.height,x,y,light,map.surfaces))*255);samples++;}
+   if(sample===null){values[index]=Math.round(clamp(portraitOcclusion(map.castDepth,map.alpha,map.width,map.height,x,y,light,map.surfaces,map.castSurfaces))*255);samples++;}
    else values[index]=sample;
   }
  }
@@ -120,7 +120,7 @@ function colorTable(study:Study,editable:Ramp[],smoothForms=false):Uint8Array{
 }
 function paint(map:PortraitMap,study:Study,editable:Ramp[],interactive:boolean):HTMLCanvasElement{
  const start=performance.now(),quality:Quality=interactive?'interactive':'final',scale=interactive?Math.min(1,INTERACTIVE_EDGE/map.height):1,width=Math.round(map.width*scale),height=Math.round(map.height*scale);
- const key=JSON.stringify([map.width,map.height,width,height,editable.slice(0,6),study.light,study.shading,study.shadowStyle,study.values]),known=rendered.get(key);
+ const key=JSON.stringify([map.width,map.height,width,height,editable.slice(0,10),study.light,study.shading,study.shadowStyle,study.values]),known=rendered.get(key);
  if(known){stats={quality,renderMs:performance.now()-start,pixelCount:width*height,castSamples:0,tablesMs:0,castsMs:0,pixelsMs:0};return known;}
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const context=canvas.getContext('2d')!,pixels=context.createImageData(width,height),out=pixels.data;
  const tablesStart=performance.now(),colors=colorTable(study,editable),formColors=study.shading==='cel'&&study.shadowStyle!=='graphic'?colorTable(study,editable,true):null,tablesMs=performance.now()-tablesStart;

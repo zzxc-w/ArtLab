@@ -17,12 +17,11 @@ try{
  const portraitResponses=[],paintedPortraitResponses=[];
  page.on('response',response=>{const path=new URL(response.url()).pathname;if(/\/portrait-flats(?:-[^/]+)?\.png$/.test(path))portraitResponses.push({url:response.url(),status:response.status()});if(/\/game-portrait(?:-[^/]+)?\.png$/.test(path))paintedPortraitResponses.push(response.url());});
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
- const waitForStudy=async()=>{await page.waitForFunction(()=>window.artlabDiagnostics);await page.waitForFunction(()=>{const d=window.artlabDiagnostics?.();return (d.portrait?.ready||d.portrait?.error)&&(d.character?.ready||d.character?.error);});const d=await page.evaluate(()=>window.artlabDiagnostics());assert.ok(d.portrait.ready,d.portrait.error||'portrait');assert.ok(d.character.ready,d.character.error||'character');};
+ const waitForStudy=async()=>{await page.waitForFunction(()=>window.artlabDiagnostics);await page.waitForFunction(()=>{const d=window.artlabDiagnostics?.();return (d.portrait?.ready||d.portrait?.error)});const d=await page.evaluate(()=>window.artlabDiagnostics());assert.ok(d.portrait.ready,d.portrait.error||'portrait');};
  await page.goto(url);await waitForStudy();
- const state=()=>page.evaluate(()=>window.artlabDiagnostics());const art=async()=>page.locator((await state()).study.preview==='character'?'#preview3d':'#preview').screenshot();
+ const state=()=>page.evaluate(()=>window.artlabDiagnostics());const art=()=>page.locator('#preview').screenshot();
  const frame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  const tab=async name=>{const b=page.locator(`[data-tab="${name}"]`);if(await b.isVisible()&&await b.getAttribute('aria-selected')!=='true')await b.click();};
- const probe=(x,y)=>page.evaluate(([x,y])=>window.artlabCharacterProbe(x,y),[x,y]);
  const settlePreview=async()=>{await page.waitForFunction(()=>window.artlabDiagnostics?.().portrait?.ready);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));};
  /** The ArtLab 2 starting study: five colours shown on the 2D painting (used by the 2D portrait checks). */
  const legacyPortraitStudy=study=>({...study,preview:'portrait',selected:'skin',colors:[{id:'skin',name:'Skin',hex:'#EFB898',locked:false},{id:'hair',name:'Hair',hex:'#64577E',locked:false},{id:'cloth',name:'Cloth',hex:'#6E9A9F',locked:false},{id:'accent',name:'Accent',hex:'#DCAC62',locked:false},{id:'backdrop',name:'Backdrop',hex:'#394957',locked:false}],light:{...study.light,ambient:'#394957',keyColor:'#FFE9D4',strength:.5,shadow:.55,hueShift:8,saturation:1,bounce:.25,direction:-35,elevation:45},shading:'cel',shadowStyle:'anime',values:false});
@@ -73,57 +72,61 @@ try{
   assert.ok(difference<=1,`${sample.name} is the actual base ${hex}, received ${sample.pixel.slice(0,3)} (maximum channel error ${difference})`);
   assert.equal(sample.pixel[3],255);
  };
- await check('ArtLab 3 opens on the 3D character with seven editable parts and five-role ramps',async()=>{
-  const a=await state();assert.equal(a.study.preview,'character');assert.deepEqual(a.study.colors.map(c=>c.id),['skin','hair','eyes','jacket','inner','straps','metal']);
-  assert.equal(a.ramps.length,7);assert.ok(a.ramps.every(r=>Object.keys(r).length===5));assert.equal(a.character.ready,true);
-  assert.equal(await page.locator('#live-lighting').count(),0,'lighting is always live: no manual Apply mode');assert.equal(await page.locator('#apply-lighting').count(),0);
+ await check('ArtLab 3 opens on the 2D character with eight editable parts and five-role ramps',async()=>{
+  const a=await state();assert.equal(a.study.preview,'portrait');assert.deepEqual(a.study.colors.map(c=>c.id),['skin','hair','eyes','jacket','inner','straps','metal','armor']);
+  assert.equal(a.ramps.length,8);assert.ok(a.ramps.every(r=>Object.keys(r).length===5));assert.equal(a.portrait.ready,true);assert.equal(a.character,undefined,'no 3D model remains');
+  assert.equal(await page.locator('#preview3d').count(),0);assert.equal(await page.locator('#live-lighting').count(),0,'lighting is always live: no manual Apply mode');assert.equal(await page.locator('#apply-lighting').count(),0);
   await page.screenshot({path:new URL('desktop.png',out).pathname.replace(/^\/([A-Z]:)/,'$1')});
  });
- // Find a screen point on each character part, from the renderer's own picking.
- const partPoints=async()=>{const box=await page.locator('#preview3d').boundingBox(),grid=[],cols=[];
-  for(let y=.04;y<.98;y+=.008){const row=[];for(let x=.2;x<.8;x+=.008){row.push(grid.length);grid.push([box.width*x,box.height*y]);}cols.push(row);}
-  const hits=await page.evaluate(g=>window.artlabCharacterProbe(g),grid),points={};
-  // Only interior samples: the point and its four grid neighbours hit the same part (no antialiased edges).
-  const byPart={};
-  cols.forEach((row,r)=>row.forEach((i,c)=>{const part=hits[i].part;if(!part||r===0||c===0||r===cols.length-1||c===row.length-1)return;
-   if([cols[r-1][c],cols[r+1][c],row[c-1],row[c+1]].every(j=>hits[j].part===part))(byPart[part]??=[]).push(grid[i]);}));
-  for(const [part,list] of Object.entries(byPart)){const [x,y]=list[Math.floor(list.length/2)];points[part]={x,y};}
-  return points;};
- const probeAll=async pts=>{const entries=Object.entries(pts),res=await page.evaluate(g=>window.artlabCharacterProbe(g),entries.map(([,p])=>[p.x,p.y]));return Object.fromEntries(entries.map(([k],i)=>[k,res[i].rgb]));};
- let points;
- await check('each base colour paints only its own part of the 3D character',async()=>{
-  points=await partPoints();for(const part of ['skin','hair','jacket','inner','straps'])assert.ok(points[part],`${part} is visible`);
-  const before=await probeAll(points);
-  for(const [id,part] of [['skin','skin'],['hair','hair'],['jacket','jacket'],['inner','inner'],['eyes','iris']]){
-   if(!points[part])continue;
-   await tab('colors');await page.locator(`#color-list [data-select="${id}"]`).click();await tab('colors');await page.locator('#hex').fill('#12E6B4');await page.locator('#hex').press('Tab');await frame();
-   const now=await probeAll(points);assert.notDeepEqual(now[part],before[part],`${id} recolours the ${part}`);
-   for(const other of Object.keys(points))if(other!==part&&!(id==='eyes'&&other==='pupil'))assert.deepEqual(now[other],before[other],`${id} leaves ${other} unchanged`);
-   await page.locator('#undo').click();await frame();
+ // One opaque, line-free interior pixel per painting part, found from the
+ // renderer's own material map (painting IDs: 7 irises, 8 straps).
+ const partMaterial={skin:0,hair:1,jacket:2,metal:3,inner:4,armor:5,eyes:7,straps:8};
+ const partPoints=()=>page.locator('#preview').evaluate((canvas,partMaterial)=>{
+  const bounds=canvas.getBoundingClientRect(),points={};
+  for(const [part,material] of Object.entries(partMaterial)){
+   let best=null;
+   for(let v=.02;v<.98&&!best;v+=.0025)for(let u=.02;u<.98;u+=.0025){
+    const p=window.artlabPortraitProbe(u,v);if(!p||p.material!==material||p.ink>0||p.alpha<1)continue;
+    const ring=[];for(const r of [.0025,.005])for(let a=0;a<8;a++)ring.push([Math.cos(a*Math.PI/4)*r,Math.sin(a*Math.PI/4)*r*2/3]);
+    const ok=ring.every(([du,dv])=>{const q=window.artlabPortraitProbe(u+du,v+dv);return q&&q.material===material&&q.ink===0&&q.alpha===1;});
+    if(!ok)continue;const x=Math.round(p.x*canvas.width/bounds.width),y=Math.round(p.y*canvas.height/bounds.height);
+    if(x>2&&y>2&&x<canvas.width-2&&y<canvas.height-2){best={x,y};break;}
+   }
+   points[part]=best;
   }
- });
- await check('with the key off every part shows exactly its base colour',async()=>{
-  await page.locator('#base-colors').click();await frame();const d=await state();assert.equal(d.study.light.strength,0);
-  const hex=c=>'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase(),near=(a,b)=>a.every((v,i)=>Math.abs(v-parseInt(b.slice(1+i*2,3+i*2),16))<=2);
-  for(const [id,part] of [['skin','skin'],['hair','hair'],['jacket','jacket'],['inner','inner']]){const rgb=(await probe(points[part].x,points[part].y)).rgb,base=d.study.colors.find(c=>c.id===id).hex;assert.ok(near(rgb,base),`${part} shows ${base}, got ${hex(rgb)}`);}
-  await page.locator('#base-colors').click();await frame();assert.ok((await state()).study.light.strength>0);
+  return points;
+ },partMaterial);
+ const readPoints=pts=>page.locator('#preview').evaluate((canvas,pts)=>{const c=canvas.getContext('2d');return Object.fromEntries(Object.entries(pts).map(([k,p])=>[k,Array.from(c.getImageData(p.x,p.y,1,1).data).slice(0,3)]));},pts);
+ let points;
+ await check('each base colour paints only its own part of the 2D character, irises straps and armour included',async()=>{
+  points=await partPoints();for(const part of Object.keys(partMaterial))assert.ok(points[part],`${part} is visible`);
+  await page.locator('#base-colors').click();await settlePreview();const d=await state();assert.equal(d.study.light.strength,0);
+  const near=(rgb,hex)=>rgb.every((v,i)=>Math.abs(v-parseInt(hex.slice(1+i*2,3+i*2),16))<=2),before=await readPoints(points);
+  for(const part of Object.keys(partMaterial)){const base=d.study.colors.find(c=>c.id===part).hex;assert.ok(near(before[part],base),`with the key off ${part} shows exactly ${base}, got ${before[part]}`);}
+  for(const part of Object.keys(partMaterial)){
+   await tab('colors');await page.locator(`#color-list [data-select="${part}"]`).click();await tab('colors');await page.locator('#hex').fill('#12E6B4');await page.locator('#hex').press('Tab');await settlePreview();
+   const now=await readPoints(points);assert.ok(near(now[part],'#12E6B4'),`${part} is recoloured`);
+   for(const other of Object.keys(points))if(other!==part)assert.deepEqual(now[other],before[other],`${part} leaves ${other} unchanged`);
+   await page.locator('#undo').click();await settlePreview();
+  }
+  await page.locator('#base-colors').click();await settlePreview();assert.ok((await state()).study.light.strength>0);
  });
  await check('dragging the sun is always live and the handle stays under the pointer',async()=>{
   const before=(await state()).study;
   try{
    await page.locator('.art-stage').scrollIntoViewIfNeeded();const handle=page.locator('#key-light'),box=await handle.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
    const start=(await state()).study.light;await page.mouse.move(x,y);await page.mouse.down();assert.deepEqual((await state()).study.light,start,'grabbing does not jump the light');
-   const image=hash(await art());
+   const image=await rawArtHash();
    for(const [dx,dy] of [[40,20],[90,70],[150,30]]){await page.mouse.move(x+dx,y+dy,{steps:5});await frame();
     const h=await handle.boundingBox();assert.ok(Math.hypot(h.x+h.width/2-x-dx,h.y+h.height/2-y-dy)<2,`handle under the pointer at ${dx},${dy}`);}
-   assert.notEqual(hash(await art()),image,'the preview updates during the drag');
+   await settlePreview();assert.notEqual(await rawArtHash(),image,'the preview updates during the drag');
    const moved=(await state()).study.light;assert.notEqual(moved.direction,start.direction);
    await page.mouse.up();await frame();assert.equal(Number(await page.locator('#light-direction').inputValue()),moved.direction);
    // Keyboard: arrows turn the light, Page Up/Down move it toward the front or back, Home resets.
    await handle.focus();await handle.press('ArrowLeft');assert.equal((await state()).study.light.direction,Math.round((moved.direction-5)*10)/10);
    const e=(await state()).study.light.elevation;await handle.press('PageDown');assert.equal((await state()).study.light.elevation,Math.max(-80,e-5));
    await handle.press('Home');const home=(await state()).study.light;assert.equal(home.direction,-40);assert.equal(home.elevation,45);
-   // A back light shows the handle as behind, and lights the far side.
+   // A back light shows the handle as behind.
    await page.locator('#light-elevation').evaluate(el=>{el.value='-50';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});await frame();
    assert.ok(await handle.evaluate(el=>el.classList.contains('behind')));assert.ok((await state()).lightVector.z<0);assert.match(await page.locator('#light-description').textContent(),/behind/);
   }finally{await restoreStudy(before);}
@@ -132,9 +135,9 @@ try{
   const before=(await state()).study;
   try{
    await page.locator('[data-tab="light"]').click();
-   await page.locator('#ambient').evaluate(el=>{el.value='#1e1840';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});await frame();
+   await page.locator('#ambient').evaluate(el=>{el.value='#1e1840';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});await settlePreview();
    const night=await state();assert.equal(night.study.light.ambient,'#1E1840');
-   const box=await page.locator('#preview3d').boundingBox(),corner=(await probe(8,box.height*.5)).rgb;assert.deepEqual(corner,[0x1e,0x18,0x40],'the backdrop is the exact environment colour');
+   const corner=await page.locator('#preview').evaluate(canvas=>Array.from(canvas.getContext('2d').getImageData(3,Math.round(canvas.height*.98),1,1).data).slice(0,3));assert.deepEqual(corner,[0x1e,0x18,0x40],'the backdrop is the exact environment colour');
    await page.locator('[data-env="#7FA3D4"]').click();const day=await state();
    const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2];};
    for(let i=0;i<day.ramps.length;i++)assert.ok(lum(night.ramps[i].shadow)<=lum(day.ramps[i].shadow)+1e-9,`${day.study.colors[i].name}: a dark environment gives a deeper shadow`);
@@ -147,30 +150,21 @@ try{
   try{
    await page.locator('[data-tab="light"]').click();const ids=await page.locator('[data-preset]').evaluateAll(els=>els.map(e=>e.dataset.preset));assert.ok(ids.length>=8);
    const images=new Set();
-   for(const id of ids){await tab('light');await page.locator(`[data-preset="${id}"]`).click();await frame();const d=await state();assert.equal(await page.locator(`[data-preset="${id}"]`).getAttribute('aria-pressed'),'true');
-    assert.equal(await page.locator('#preset-label').textContent(),(await page.locator(`[data-preset="${id}"] strong`).textContent()).toUpperCase());images.add(hash(await art()));assert.deepEqual(d.study.colors,before.colors);}
+   for(const id of ids){await tab('light');await page.locator(`[data-preset="${id}"]`).click();await settlePreview();const d=await state();assert.equal(await page.locator(`[data-preset="${id}"]`).getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#preset-label').textContent(),(await page.locator(`[data-preset="${id}"] strong`).textContent()).toUpperCase());images.add(await rawArtHash());assert.deepEqual(d.study.colors,before.colors);}
    assert.equal(images.size,ids.length,'every scene renders differently');
    await page.locator('#light-strength').evaluate(el=>{el.value='.4';el.dispatchEvent(new Event('input',{bubbles:true}));});assert.equal(await page.locator('#preset-label').textContent(),'YOUR OWN LIGHT');
   }finally{await restoreStudy(before);await page.locator('[data-tab="colors"]').click();}
  });
- await check('dragging the character turns it, double-click resets, and the light stays fixed to the view',async()=>{
+ await check('hair over the face casts a clean fringe shadow that moves with the light, and side hair never darkens the face',async()=>{
   const before=(await state()).study;
   try{
-   const box=await page.locator('#preview3d').boundingBox(),image=hash(await art());
-   await page.mouse.move(box.x+box.width*.5,box.y+box.height*.75);await page.mouse.down();await page.mouse.move(box.x+box.width*.5+120,box.y+box.height*.75,{steps:6});await page.mouse.up();await frame();
-   const turned=await state();assert.ok(turned.study.turn>before.turn+30,'turned right');assert.deepEqual(turned.study.light,before.light);assert.notEqual(hash(await art()),image);
-   await page.locator('#preview3d').dblclick({position:{x:box.width*.5,y:box.height*.75}});assert.equal((await state()).study.turn,-18);
+   // Fraction of visible face pixels in cast shadow, for several key positions.
+   const faceCast=light=>page.evaluate(light=>{let face=0,shaded=0;for(let v=.12;v<.34;v+=.004)for(let u=.3;u<.62;u+=.004){const p=window.artlabPortraitLightProbe(u,v,light);if(!p||p.surface!==0)continue;face++;if(p.occlusion>.5)shaded++;}return shaded/face;},{...before.light,strength:1,...light});
+   const fromAbove=await faceCast({direction:-20,elevation:40}),grazingLeft=await faceCast({direction:-90,elevation:20}),front=await faceCast({direction:0,elevation:85});
+   assert.ok(fromAbove>.02&&fromAbove<.5,`the fringe shades part of the face from above (${fromAbove})`);
+   assert.ok(front<fromAbove,'a frontal key shortens the fringe shadow');assert.ok(grazingLeft<.75,'side hair beyond the face edge cannot blanket the face');
   }finally{await restoreStudy(before);}
- });
- await check('3D cel, painted, finishes and values all render; values is grayscale',async()=>{
-  const before=(await state()).study,images=new Set();
-  try{
-   for(const id of ['anime','soft','graphic','luminous']){await page.locator('[data-tab="light"]').click();await tab('light');await page.locator(`[data-shadow-style="${id}"]`).click();await frame();images.add(hash(await art()));}
-   assert.equal(images.size,4);await page.locator('#values').check();await frame();
-   const box=await page.locator('#preview3d').boundingBox();
-   for(const [r,g,b] of Object.values(await probeAll(points)))assert.ok(Math.max(r,g,b)-Math.min(r,g,b)<=2,'gray');
-   await page.locator('#values').uncheck();
-  }finally{await restoreStudy(before);await page.locator('[data-tab="colors"]').click();}
  });
  await check('ArtLab 2 palettes import and open with their colours and a migrated key light',async()=>{
   const before=(await state()).study,old=legacyPortraitStudy(before);delete old.turn;delete old.light.keyColor;old.light.temperature=-.8;old.light.elevation=30;
@@ -207,12 +201,15 @@ try{
   }finally{await restoreStudy(before);}
  });
  await check('neighboring faces of one hair lock have local opposing normals and reverse their actual shading with the key',async()=>{
-  const before=(await state()).study,pair=[{name:'left face of front fringe',material:1,u:.345,v:.17},{name:'right face of front fringe',material:1,u:.3725,v:.17}],brightness=sample=>sample.pixel[0]*.2126+sample.pixel[1]*.7152+sample.pixel[2]*.0722;
+  // Find one drawn lock: a run of line-free hair pixels between two ink lines.
+  const run=await page.evaluate(()=>{for(const v of [.17,.14,.2,.11])for(let u=.3,start=null;u<.62;u+=.0012){const p=window.artlabPortraitProbe(u,v),inside=p&&p.material===1&&p.ink===0&&p.alpha===1;if(inside&&start===null)start=u;if(!inside&&start!==null){if(u-start>.024)return {v,a:start,b:u};start=null;}}return null;});
+  assert.ok(run,'a drawn fringe lock is found between its ink lines');
+  const before=(await state()).study,pair=[{name:'left face of front fringe',material:1,u:run.a+(run.b-run.a)*.15,v:run.v},{name:'right face of front fringe',material:1,u:run.a+(run.b-run.a)*.75,v:run.v}],brightness=sample=>sample.pixel[0]*.2126+sample.pixel[1]*.7152+sample.pixel[2]*.0722;
   try{
    await restoreStudy({...before,preview:'portrait',values:false,shading:'smooth',shadowStyle:'soft',colors:before.colors.map((color,index)=>index===1?{...color,hex:'#A0A0A0'}:color),light:{...before.light,keyColor:'#FFFFFF',hueShift:0,saturation:1,bounce:0,ambient:'#808080',shadow:.8,strength:1,elevation:25,direction:-90}});
-   const normals=await materialSamples(pair,true);for(const sample of normals){assert.equal(sample.probe.material,1);assert.equal(sample.probe.ink,0);assert.equal(sample.probe.alpha,1);assert.ok(Math.abs(Math.hypot(...Object.values(sample.probe.normal))-1)<1e-5,'The local surface normal is normalized');}
+   const normals=await materialSamples(pair);for(const sample of normals){assert.equal(sample.probe.material,1);assert.equal(sample.probe.ink,0);assert.equal(sample.probe.alpha,1);assert.ok(Math.abs(Math.hypot(...Object.values(sample.probe.normal))-1)<1e-5,'The local surface normal is normalized');}
    assert.ok(normals[0].probe.normal.x<0&&normals[1].probe.normal.x>0,'Two nearby faces of the same drawn fringe point in opposite horizontal directions');
-   const left=await materialSamples(pair,true);await saveArt('hair-lock-left.png');await setLight('direction',90);const right=await materialSamples(pair,true);await saveArt('hair-lock-right.png');
+   const left=await materialSamples(pair);await saveArt('hair-lock-left.png');await setLight('direction',90);const right=await materialSamples(pair);await saveArt('hair-lock-right.png');
    await writeFile(new URL('hair-lock-report.json',out),JSON.stringify({left,right},null,2));
    assert.ok(brightness(left[0])>brightness(right[0])+10,'The left-facing lock is visibly brighter under the left source');assert.ok(brightness(right[1])>brightness(left[1])+10,'The right-facing lock is visibly brighter under the right source');
    for(const direction of [-90,90]){await setLight('direction',direction);const hairCasts=await page.evaluate(points=>points.map(point=>({name:point.name,...window.artlabPortraitLightProbe(point.u,point.v)})),materialLandmarks.filter(point=>point.material===1));for(const point of hairCasts)assert.equal(point.occlusion,0,`${point.name} receives its form shading without a contradictory terrain self-shadow`);}
@@ -418,8 +415,7 @@ try{
  await check('offline service worker caches only ArtLab and supports a disconnected reload',async()=>{
   await page.waitForFunction(()=>navigator.serviceWorker.controller);await page.waitForFunction(()=>document.querySelector('#offline-status').textContent.includes('ready'));
   const portraitURL=portraitResponses.find(response=>response.status===200)?.url;assert.ok(portraitURL);assert.ok(await page.evaluate(async portraitURL=>{for(const key of await caches.keys())if(key.startsWith('artlab:')&&await(await caches.open(key)).match(portraitURL))return true;return false;},portraitURL),'The unlit flat-color portrait asset is included in the offline cache');
-  assert.ok(await page.evaluate(async()=>{for(const key of await caches.keys())if(key.startsWith('artlab:')){const c=await caches.open(key);for(const r of await c.keys())if(r.url.endsWith('character.flmp'))return true;}return false;}),'The 3D character model is in the offline cache');
-  await context.setOffline(true);await page.reload();await waitForStudy();assert.equal((await state()).character.ready,true);assert.ok((await state()).study.colors.length);assert.equal((await state()).portrait.ready,true);const keys=await page.evaluate(()=>caches.keys());assert.ok(keys.some(k=>k.startsWith('artlab:')));assert.ok(keys.every(k=>k.startsWith('artlab:')));await context.setOffline(false);
+  await context.setOffline(true);await page.reload();await waitForStudy();assert.ok((await state()).study.colors.length);assert.equal((await state()).portrait.ready,true);const keys=await page.evaluate(()=>caches.keys());assert.ok(keys.some(k=>k.startsWith('artlab:')));assert.ok(keys.every(k=>k.startsWith('artlab:')));await context.setOffline(false);
  });
  await check('a missing flat portrait has a clear error while editing and Materials work and blank illustration exports are refused',async()=>{
   // Deliberately bypass the worker so a prior successful offline cache cannot
@@ -439,18 +435,6 @@ try{
    await failurePage.locator('.export-menu summary').click();const pending=failurePage.waitForEvent('download');await failurePage.locator('[data-export="preview"]').click();const download=await pending,path=new URL('portrait-failure-materials.png',out).pathname.replace(/^\/([A-Z]:)/,'$1');await download.saveAs(path);const bytes=await readFile(path);assert.equal(bytes.toString('hex',0,8),'89504e470d0a1a0a');assert.equal(bytes.readUInt32BE(16),1800);assert.equal(bytes.readUInt32BE(20),1800);
    await failurePage.locator('[data-preview="portrait"]').click();await failurePage.locator('.export-menu summary').click();const previousDownloads=downloads.length;await failurePage.locator('[data-export="preview"]').click();await failurePage.waitForFunction(()=>!document.querySelector('[data-export="preview"]').disabled&&/could not be loaded/i.test(document.querySelector('#toast').textContent));await failurePage.waitForTimeout(150);assert.equal(downloads.length,previousDownloads,'A missing portrait never downloads blank artwork');assert.deepEqual(uncaught,[]);
    await failurePage.screenshot({path:new URL('portrait-failure.png',out).pathname.replace(/^\/([A-Z]:)/,'$1')});
-  }finally{await failureContext.close();}
- });
- await check('a missing 3D character explains itself while the 2D painting, Materials and editing still work',async()=>{
-  const failureContext=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
-  try{
-   const failurePage=await failureContext.newPage(),uncaught=[];failurePage.on('pageerror',error=>uncaught.push(error.message));
-   await failurePage.route('**/character.flmp',route=>route.abort('failed'));await failurePage.goto(url);
-   await failurePage.waitForFunction(()=>window.artlabDiagnostics?.().character?.error);
-   assert.ok(await failurePage.locator('#stage-status').isVisible());assert.match(await failurePage.locator('#stage-status').textContent(),/could not be loaded|connection/i);
-   await failurePage.locator('#hex').fill('#3579C1');await failurePage.locator('#hex').press('Tab');assert.equal(await failurePage.evaluate(()=>window.artlabDiagnostics().study.colors[0].hex),'#3579C1');
-   await failurePage.locator('[data-preview="portrait"]').click();await failurePage.waitForFunction(()=>window.artlabDiagnostics().portrait.ready);await failurePage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));assert.ok(await failurePage.locator('#stage-status').isHidden());
-   assert.deepEqual(uncaught,[]);
   }finally{await failureContext.close();}
  });
  assert.deepEqual(errors,[]);checks.push('no JavaScript or asset errors');await writeFile(new URL('browser-report.json',out),JSON.stringify({url,checks,errors},null,2));console.log(`PASS ${checks.length} browser checks`);

@@ -8,7 +8,7 @@ const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
 after(()=>{if(original)Object.defineProperty(globalThis,'localStorage',original);else delete (globalThis as Record<string,unknown>).localStorage;});
 function memory(){const data=new Map<string,string>();Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>data.set(key,value)}});return data;}
 test('ArtLab JSON round-trips a complete editable study without unrelated fields',()=>{
-  const study=createDefaultStudy();study.name='夕焼け <study>';study.colors[1].locked=true;study.light={...defaultLight,keyColor:'#A9C8FF',ambient:'#1B2142',elevation:-60,hueShift:-45};study.turn=40;study.preview='spheres';study.theme='light';
+  const study=createDefaultStudy();study.name='夕焼け <study>';study.colors[1].locked=true;study.light={...defaultLight,keyColor:'#A9C8FF',ambient:'#1B2142',elevation:-60,hueShift:-45};study.preview='spheres';study.theme='light';
   assert.deepEqual(parseStudyJSON(serializeStudy(study)),study);
   const document=JSON.parse(serializeStudy(study));assert.equal(document.format,'artlab');assert.equal(document.version,3);assert.deepEqual(Object.keys(document).sort(),['format','study','version']);
   for(const preset of lightingPresets)assert.doesNotThrow(()=>serializeStudy({...study,light:preset.light}));
@@ -42,7 +42,7 @@ test('storage failures keep startup usable and explain how to retain a palette',
 function legacyStudy(shading:'cel'|'smooth'='cel'){
   // An ArtLab 2 study: five colours, a temperature slider instead of a key colour, no depth, no style.
   const study:any=createDefaultStudy();study.name='Legacy palette';study.shading=shading;study.colors=study.colors.slice(0,5);study.colors[1].locked=true;
-  study.preview='portrait';delete study.turn;delete study.light.keyColor;study.light.temperature=.25;
+  study.preview='portrait';delete study.light.keyColor;study.light.temperature=.25;
   delete study.light.elevation;delete study.shadowStyle;return study;
 }
 test('pre-update version 2 studies migrate added light depth and shadow style without losing edits',()=>{

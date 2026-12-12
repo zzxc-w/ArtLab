@@ -1,4 +1,4 @@
-import {canCastPortraitShadow} from './portrait-model';
+import {receivesPortraitShadow} from './portrait-model';
 
 const clamp=(v:number,low=0,high=1)=>Math.max(low,Math.min(high,v));
 const linear=(byte:number)=>{const v=byte/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;};
@@ -20,7 +20,7 @@ export function mixPortraitByte(a:number,b:number,weightByte:number):number {
  * surface. A neighboring hair/background zero must not punch holes in cloth.
  * Null asks the caller to trace the exact fine pixel when coverage is absent. */
 export function sampleReceiverCast(values:Uint8Array,owners:Uint8Array,width:number,height:number,x:number,y:number,receiver:number):number|null {
- if(!canCastPortraitShadow(receiver,1))return 0;
+ if(!receivesPortraitShadow(receiver))return 0;
  if(width<1||height<1||values.length!==width*height||owners.length!==values.length||!Number.isFinite(x)||!Number.isFinite(y))return null;
  const px=clamp(x,0,width-1),py=clamp(y,0,height-1),x0=Math.floor(px),y0=Math.floor(py),x1=Math.min(width-1,x0+1),y1=Math.min(height-1,y0+1),tx=px-x0,ty=py-y0;
  const a=y0*width+x0,b=y0*width+x1,c=y1*width+x0,d=y1*width+x1;
