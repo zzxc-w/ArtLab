@@ -96,6 +96,14 @@ void main() {
   float diffuse = clamp(dot(n, uLight), 0.0, 1.0);
   float occlusion = (1.0 - lit) * step(0.001, diffuse);
   float amount = (0.5 + (diffuse - 0.5) * uStrength) * (1.0 - occlusion * 0.9 * uStrength);
+  // Back light: silhouette edges that face the light catch a rim, as in anime back-lit shots.
+  vec3 v = normalize(vViewW);
+  float behind = clamp(-dot(uLight, v) * 1.6, 0.0, 1.0);
+  vec3 side = uLight - v * dot(uLight, v);
+  float facing = length(side) > 1e-4 ? clamp(dot(n, normalize(side)), 0.0, 1.0) : 0.0;
+  float edge = smoothstep(0.62, 0.86, 1.0 - clamp(dot(n, v), 0.0, 1.0));
+  float rimLight = behind * facing * edge * (1.0 - occlusion);
+  amount = mix(amount, 1.0, clamp(rimLight * uStrength * 1.25, 0.0, 1.0));
   vec3 color = ramp(clamp(amount, 0.0, 1.0));
   // Environment bounce in the shadow, strongest toward the silhouette.
   float rim = pow(1.0 - clamp(dot(n, normalize(vViewW)), 0.0, 1.0), 2.0);
