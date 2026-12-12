@@ -34,7 +34,7 @@ export function decodePortraitImage(source:Uint8ClampedArray,width:number,height
  const count=width*height,materials=new Uint8Array(count),ink=new Uint8Array(count),alpha=new Uint8Array(count);
  const lightness=new Float32Array(count),initial=new Uint8Array(count);
  for(let i=0;i<count;i++){
-  const p=i*4,a=source[p+3];alpha[i]=a>=250?255:a;
+  const p=i*4,a=source[p+3];alpha[i]=a>=250?255:a<8?0:a;
   initial[i]=a===0?255:nearestFill(source[p],source[p+1],source[p+2]);
   lightness[i]=brightness(source[p],source[p+1],source[p+2]);
  }
@@ -65,10 +65,46 @@ export function decodePortraitImage(source:Uint8ClampedArray,width:number,height
  return {materials,ink,alpha};
 }
 
-/** Backdrop and extra study swatches cannot replace fixed costume neutrals. */
+/** Painting material IDs: skin 0, hair 1, jacket 2, metal 3, inner top 4,
+ * armour 5, eye whites 6, irises 7, straps/trim 8, lashes/brows 9 and small
+ * silver accessories on the head 10. The flat
+ * key colors only provide 0–6; the rest are separated by location below. */
+export const PORTRAIT_MATERIALS=['skin','hair','jacket','metal','inner','armor','whites','eyes','straps','lashes','silver'] as const;
+export const PORTRAIT_EYES=7,PORTRAIT_STRAPS=8,PORTRAIT_LASHES=9,PORTRAIT_SILVER=10;
+
+/** Split shared flat keys into separately paintable parts: gold irises from gold
+ * metal, and the dark inner top from the dark straps, belts, ribbon and trim.
+ * Dark lash and brow shapes on the face keep a fixed dark tone. Specks a few
+ * pixels wide (antialiasing along line art) join their surrounding paint. */
+export function splitPortraitMaterials(materials:Uint8Array,width:number,height:number):Uint8Array {
+ const count=width*height,result=materials.slice(),label=new Int32Array(count).fill(-1),stack:number[]=[],scale=(height/820)**2,speck=Math.max(4,Math.round(24*scale));
+ for(let start=0;start<count;start++){
+  const material=materials[start];if(label[start]>=0||(material!==3&&material!==4&&material!==5))continue;
+  const members:number[]=[],around=new Map<number,number>();label[start]=start;stack.push(start);let su=0,sv=0;
+  const visit=(j:number)=>{const other=materials[j];if(other===material){if(label[j]<0){label[j]=start;stack.push(j);}}else if(other!==255)around.set(other,(around.get(other)||0)+1);};
+  while(stack.length){
+   const i=stack.pop()!,x=i%width,y=(i-x)/width;members.push(i);su+=(x+.5)/width;sv+=(y+.5)/height;
+   if(x>0)visit(i-1);if(x+1<width)visit(i+1);if(y>0)visit(i-width);if(y+1<height)visit(i+width);
+  }
+  const u=su/members.length,v=sv/members.length,face=((u-.447)/.18)**2+((v-.229)/.116)**2;
+  let target=-1;
+  if(members.length<speck&&around.size){let best=0;for(const [other,n] of around)if(n>best){best=n;target=other;}}
+  else if(material===5){if(v<.33)target=PORTRAIT_SILVER;}
+  else if(material===3){if(u>.3&&u<.56&&v>.17&&v<.27&&face<.8&&members.length<900*scale)target=PORTRAIT_EYES;}
+  else if(v<.32&&face<1.15)target=PORTRAIT_LASHES;
+  else if(!(u>.22&&u<.52&&v>.38&&v<.8&&members.length>=300*scale))target=PORTRAIT_STRAPS;
+  if(target>=0)for(const i of members)result[i]=target;
+ }
+ return result;
+}
+
+/** Ramps in painting-material order. `editable` is the preview's list: skin,
+ * hair, jacket, metal, backdrop (4, drawn by the preview), inner top, armour,
+ * eye whites, irises and straps. Missing parts fall back to sensible neighbours. */
 export function buildPortraitRamps(editable:readonly Ramp[],light:LightSettings):Ramp[] {
  const colors=DEFAULT_BASES.map((base,id)=>editable[id]||editable[0]||buildRamp(base,light));
- return [...colors,...FIXED_PORTRAIT_COLORS.map(base=>buildRamp(base,light))];
+ const inner=editable[5]||buildRamp(FIXED_PORTRAIT_COLORS[0],light);
+ return [...colors,inner,editable[6]||buildRamp(FIXED_PORTRAIT_COLORS[1],light),editable[7]||buildRamp(FIXED_PORTRAIT_COLORS[2],light),editable[8]||colors[3],editable[9]||inner,buildRamp(FIXED_PORTRAIT_COLORS[0],light),buildRamp(FIXED_PORTRAIT_COLORS[1],light)];
 }
 
 /** Paint an albedo directly from its semantic color. In particular, black and
@@ -99,7 +135,7 @@ let previousRay:Array<{dx:number;dy:number;dz:number}>=[];
 function shadowRay(width:number,height:number,light:LightSettings):typeof previousRay {
  if(width===previousWidth&&height===previousHeight&&light.direction===previousDirection&&light.elevation===previousElevation)return previousRay;
  const source=getLightVector(light),projection=Math.hypot(source.x,source.y),distance=Math.max(4,Math.min(96,height*.06));
- const steps=20;
+ const steps=Math.max(8,Math.min(72,Math.ceil(distance/1.4)));
  previousRay=projection<1e-6?[]:Array.from({length:steps},(_,i)=>{
   const length=(i+1)*distance/steps;return {dx:source.x/projection*length,dy:source.y/projection*length,dz:source.z/projection*length};
  });previousWidth=width;previousHeight=height;previousDirection=light.direction;previousElevation=light.elevation;return previousRay;
@@ -107,9 +143,12 @@ function shadowRay(width:number,height:number,light:LightSettings):typeof previo
 
 /** Geometry surface IDs are independent of paint/material IDs: face 0, hair 1,
  * body 2, neck 3, front hair 4 and back hair 5. Hair slopes shade locally but
- * never receive terrain casts; only foreground overlaps may cast on skin or cloth. */
+ * never receive terrain casts. Only the fringe lying over the face oval may
+ * shade the face; side and back hair sit behind the face edge. */
+export function receivesPortraitShadow(receiver:number):boolean {return receiver===0||receiver===2||receiver===3;}
 export function canCastPortraitShadow(receiver:number,caster:number):boolean {
- if(receiver===0||receiver===2)return caster===1||caster===4;
+ if(receiver===0)return caster===4;
+ if(receiver===2)return caster===1||caster===4;
  if(receiver===3)return caster===0||caster===1||caster===4;
  return false;
 }
@@ -117,7 +156,7 @@ export function canCastPortraitShadow(receiver:number,caster:number):boolean {
 /** Trace toward the source, so a raised object on the right casts to its left.
  * A small bounded ray set keeps the portrait practical on tablet CPUs. An
  * optional geometry surface map limits casts to meaningful foreground overlaps. */
-export function portraitOcclusion(depth:Float32Array,coverage:Uint8Array,width:number,height:number,x:number,y:number,light:LightSettings,surface?:Uint8Array):number {
+export function portraitOcclusion(depth:Float32Array,coverage:Uint8Array,width:number,height:number,x:number,y:number,light:LightSettings,surface?:Uint8Array,casters:Uint8Array|undefined=surface):number {
  if(light.strength<=0||x<0||x>=width||y<0||y>=height||depth.length!==width*height||coverage.length!==width*height||(surface&&surface.length!==width*height))return 0;
  const index=y*width+x;if(coverage[index]<96)return 0;
  const receiver=surface?.[index];if(surface&&receiver!==0&&receiver!==2&&receiver!==3)return 0;
@@ -125,7 +164,7 @@ export function portraitOcclusion(depth:Float32Array,coverage:Uint8Array,width:n
  for(const step of shadowRay(width,height,light)){
   const xx=Math.round(x+step.dx),yy=Math.round(y+step.dy);if(xx<0||xx>=width||yy<0||yy>=height)break;
   const sample=yy*width+xx;if(sample===index||coverage[sample]<96)continue;
-  if(surface&&!canCastPortraitShadow(receiver!,surface[sample]))continue;
+  if(surface&&!canCastPortraitShadow(receiver!,casters![sample]))continue;
   result=Math.max(result,clamp((depth[sample]-origin-step.dz-.35)/1.5));if(result===1)return 1;
  }
  return result;

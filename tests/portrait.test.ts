@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {buildRamp} from '../src/color.ts';
 import {createDefaultStudy} from '../src/library.ts';
-import {FLAT_SOURCE_COLORS,FIXED_PORTRAIT_COLORS,decodePortraitImage,buildPortraitRamps,samplePortraitSurface,normalFromHeight,canCastPortraitShadow,portraitOcclusion} from '../src/portrait-model.ts';
+import {FLAT_SOURCE_COLORS,FIXED_PORTRAIT_COLORS,decodePortraitImage,buildPortraitRamps,samplePortraitSurface,normalFromHeight,canCastPortraitShadow,portraitOcclusion,splitPortraitMaterials,PORTRAIT_EYES,PORTRAIT_STRAPS} from '../src/portrait-model.ts';
 import {buildPortraitGeometry,portraitSurface,samplePortraitBody} from '../src/portrait-geometry.ts';
 import type {ShadowStyle} from '../src/types.ts';
 
@@ -64,9 +64,24 @@ test('editing one semantic material leaves other materials and fixed costume neu
    for(const mode of ['cel','smooth'] as const)assert.equal(samplePortraitSurface(id,altered,source,mode,'anime',normal),samplePortraitSurface(id,original,source,mode,'anime',normal));
   }
  }
- const userRamps=[...original.slice(0,4),buildRamp('#FF0000',light),buildRamp('#00FF00',light),buildRamp('#0000FF',light),buildRamp('#FFFF00',light)];
+ const userRamps=[...original.slice(0,4),buildRamp('#FF0000',light),buildRamp('#00FF00',light),buildRamp('#0000FF',light)];
  const portrait=buildPortraitRamps(userRamps,light);
- assert.equal(portrait.length,7);assert.deepEqual(portrait.slice(4).map(r=>r.base),[...FIXED_PORTRAIT_COLORS]);
+ // Painting order: inner top 4, armour 5, eye whites 6, irises 7, straps 8.
+ assert.equal(portrait.length,11);assert.equal(portrait[10].base,FIXED_PORTRAIT_COLORS[1],'Head accessories keep fixed silver');assert.equal(portrait[9].base,FIXED_PORTRAIT_COLORS[0],'Lashes keep a fixed dark tone');assert.equal(portrait[4].base,'#00FF00');assert.equal(portrait[5].base,'#0000FF');
+ assert.equal(portrait[6].base,FIXED_PORTRAIT_COLORS[2],'Eye whites stay a fixed neutral unless supplied');
+ assert.equal(portrait[7],portrait[3],'Without an iris colour the irises follow metal');assert.equal(portrait[8],portrait[4],'Without a strap colour the straps follow the inner top');
+ const full=buildPortraitRamps([...userRamps,buildRamp('#FFFFFF',light),buildRamp('#FF00FF',light),buildRamp('#00FFFF',light)],light);
+ assert.deepEqual(full.slice(6,9).map(r=>r.base),['#FFFFFF','#FF00FF','#00FFFF'],'Whites, irises and straps are separately paintable');
+ assert.deepEqual(buildPortraitRamps(userRamps.slice(0,5),light).slice(4,7).map(r=>r.base),[...FIXED_PORTRAIT_COLORS],'without user parts, the neutrals stay fixed');
+});
+
+test('gold irises and dark straps are separated from metal and the inner top by location',()=>{
+ const width=100,height=150,materials=new Uint8Array(width*height).fill(2);
+ const paint=(u0:number,v0:number,u1:number,v1:number,id:number)=>{for(let y=Math.round(v0*height);y<Math.round(v1*height);y++)for(let x=Math.round(u0*width);x<Math.round(u1*width);x++)materials[y*width+x]=id;};
+ paint(.44,.2,.48,.23,3);paint(.62,.6,.66,.64,3);paint(.28,.45,.48,.75,4);paint(.7,.45,.74,.75,4);
+ const split=splitPortraitMaterials(materials,width,height),at=(u:number,v:number)=>split[Math.floor(v*height)*width+Math.floor(u*width)];
+ assert.equal(at(.46,.21),PORTRAIT_EYES);assert.equal(at(.64,.62),3);assert.equal(at(.38,.6),4);assert.equal(at(.72,.6),PORTRAIT_STRAPS);
+ assert.equal(at(.1,.1),2,'Other paint is untouched');
 });
 
 test('flat-asset decoding preserves small material regions and makes opaque interiors truly opaque',()=>{
@@ -195,7 +210,7 @@ test('raised face bumps and cloth ridges shade locally without casting terrain s
 });
 
 test('foreground hair casts on the face and body only from the source direction and above the receiver',()=>{
- for(const receiver of [FACE,BODY])for(const caster of [HAIR,FRONT_HAIR]){
+ for(const [receiver,caster] of [[FACE,FRONT_HAIR],[BODY,HAIR],[BODY,FRONT_HAIR]]){
   const fixture=shadowFixture(receiver,caster);
   assert.ok(fixture.cast()>.9,'A raised foreground hair overlap casts on the receiving surface');
   assert.equal(fixture.cast({...fixture.source,direction:-90}),0,'Moving the source away from the blocker removes its cast');
@@ -207,6 +222,7 @@ test('foreground hair casts on the face and body only from the source direction 
 });
 
 test('back hair cannot cast on foreground surfaces while a raised face can cast onto the neck',()=>{
+ assert.equal(shadowFixture(FACE,HAIR).cast(),0,'Side hair lies behind the face edge and cannot shade the face');
  for(const receiver of [FACE,BODY,NECK])assert.equal(shadowFixture(receiver,BACK_HAIR).cast(),0);
  const neck=shadowFixture(NECK,FACE);
  assert.ok(neck.cast()>.9,'The face can create a directional chin cast on the neck');

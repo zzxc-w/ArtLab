@@ -100,29 +100,59 @@ function limitLuminance(hex:string,target:number,above:boolean):string {
   return best;
 }
 
-/** Artist-oriented ramps: linear-light tinting plus perceptual hue/chroma edits.
- * Base is the unmodified material anchor. This is not a spectral light simulator.
+/** A light's colour as a multiplier with luminance 1, softened toward white by `purity` (0–1). */
+function tint(hex:string,purity:number):number[] {
+  const linear=toLinear(hexToRgb(hex)),y=Math.max(.02,.2126*linear[0]+.7152*linear[1]+.0722*linear[2]);
+  return linear.map(c=>Math.min(2.2,1+(c/y-1)*purity));
+}
+const multiply=(hex:string,factor:number[])=>rgbToHex(fromLinear(toLinear(hexToRgb(hex)).map((c,i)=>Math.min(1,c*factor[i]))));
+function chroma(hex:string):number {const lab=rgbToOklab(hexToRgb(hex));return Math.hypot(lab.a,lab.b);}
+
+/** Illustration ramps that respond to both the key light and the environment.
+ *
+ * Shadow = the base lit only by the environment: its hue moves toward the environment colour,
+ * and a dark environment makes shadows deeper. Halftone and highlight are lit by the key colour.
+ * Reflected light is environment bounce inside the shadow. Base is always your exact colour.
+ * Mixing happens in linear light; value and hue edits in Oklab, with gamut mapping by chroma.
  */
 export function buildRamp(baseHex:string,settings:LightSettings):Ramp {
   const base=normalizeHex(baseHex);if(!base)throw new TypeError('Invalid base color.');
-  const temperature=bounded(settings.temperature,-1,1),strength=bounded(settings.strength),shadowDepth=bounded(settings.shadow);
+  const strength=bounded(settings.strength),shadowDepth=bounded(settings.shadow);
   const drift=bounded(settings.hueShift,-45,45),saturation=bounded(settings.saturation,0,1.5),bounce=bounded(settings.bounce);
-  const ambient=normalizeHex(settings.ambient)||'#7184AD';
-  const key=mixLinear('#FFFFFF',temperature<0?'#A9C8FF':'#FFD0A0',Math.abs(temperature)*.8);
-  const baseL=rgbToOklab(hexToRgb(base)).L,baseY=luminance(base);
-  const halftoneL=baseL+(1-baseL)*.20*strength;
-  const highlightL=baseL+(1-baseL)*.64*strength;
-  const shadowL=baseL*(1-.75*shadowDepth);
-  let halftone=perceptualColor(mixLinear(base,key,.15*strength),halftoneL,drift*.25,saturation);
+  const ambient=normalizeHex(settings.ambient)||'#3A4C5E',keyColor=normalizeHex(settings.keyColor)||'#FFFFFF';
+  const envY=luminance(ambient),envBright=Math.sqrt(envY);           // 0 for black, 1 for white surroundings
+  const keyTint=tint(keyColor,.55),envTint=tint(ambient,.5+.25*shadowDepth);
+  const baseLab=rgbToOklab(hexToRgb(base)),baseL=baseLab.L,baseY=luminance(base),baseC=Math.hypot(baseLab.a,baseLab.b);
+  // A neutral base takes on more of the light's colour than an already saturated one.
+  const neutral=1-Math.min(1,baseC/.16);
+
+  // Dark materials (black cloth, leather) keep restrained highlights; light ones bloom fully.
+  const lift=.42+.58*Math.sqrt(baseL);
+  const halftoneL=baseL+(1-baseL)*.18*strength*lift;
+  const highlightL=baseL+(1-baseL)*.6*strength*lift;
+  // Dark surroundings deepen the shadow; bright surroundings (snow, overcast) lift it.
+  const depth=shadowDepth*(.62+.38*(1-envBright));
+  const shadowL=baseL*(1-.8*depth);
+
+  let halftone=multiply(base,keyTint.map(t=>1+(t-1)*.4*strength));
+  halftone=perceptualColor(mixLinear(halftone,keyColor,.06*strength*(.5+neutral)),halftoneL,drift*.25,saturation);
   halftone=limitLuminance(halftone,baseY,true);
-  let highlight=perceptualColor(mixLinear(base,key,.44*strength),highlightL,-drift*.12,saturation*.78);
+
+  let highlight=multiply(base,keyTint.map(t=>1+(t-1)*.75*strength));
+  highlight=perceptualColor(mixLinear(highlight,keyColor,(.18+.2*neutral)*strength),highlightL,-drift*.12,saturation*.8);
   highlight=limitLuminance(highlight,luminance(halftone),true);
-  let shadow=perceptualColor(mixLinear(base,ambient,.14*shadowDepth),shadowL,drift,saturation);
-  shadow=limitLuminance(shadow,baseY*(1-.68*shadowDepth),false);
+
+  // Shadows in illustration read slightly richer than the base: keep chroma as value drops.
+  let shadow=multiply(base,envTint.map(t=>1+(t-1)*(.35+.4*shadowDepth)));
+  shadow=mixLinear(shadow,ambient,(.06+.1*neutral)*shadowDepth);
+  const shadowChroma=chroma(shadow)>1e-4?Math.min(1.35,(baseC*(1+.12*shadowDepth)+.012*neutral*shadowDepth)/chroma(shadow)):1;
+  shadow=perceptualColor(shadow,shadowL,drift,saturation*shadowChroma);
+  shadow=limitLuminance(shadow,baseY*(1-.7*depth),false);
+
   let reflected=shadow;
   if(bounce>0){
-    const reflectedL=Math.min(halftoneL,shadowL+(.08+.16*shadowDepth)*bounce);
-    reflected=perceptualColor(mixLinear(shadow,ambient,.65*bounce),reflectedL,drift*.4,saturation);
+    const reflectedL=Math.min(halftoneL,shadowL+(.05+.14*shadowDepth)*bounce*(.45+.55*envBright+.3*(1-envBright)*bounce));
+    reflected=perceptualColor(mixLinear(multiply(shadow,envTint),ambient,.35*bounce),reflectedL,drift*.4,saturation);
     reflected=limitLuminance(reflected,luminance(shadow),true);
     reflected=limitLuminance(reflected,luminance(halftone),false);
     if(luminance(reflected)<luminance(shadow))reflected=shadow;

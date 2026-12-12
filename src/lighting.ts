@@ -7,11 +7,11 @@ const wrap=(degrees:number)=>((degrees+180)%360+360)%360-180;
 
 /** A direction TO the light: x right, y down the canvas, z toward the viewer.
  * Screen angle 0 is above, +90 is right, and -90 is left. Elevation tilts
- * from the screen plane toward the viewer, independently of that screen angle.
+ * from the screen plane toward the viewer (positive) or behind the subject (negative).
  */
 export function getLightVector(light:Pick<LightSettings,'direction'|'elevation'>):Vector3 {
   const direction=wrap(Number.isFinite(light.direction)?light.direction:0)*Math.PI/180;
-  const elevation=clamp(light.elevation,10,80,45)*Math.PI/180;
+  const elevation=clamp(light.elevation,-80,85,45)*Math.PI/180;
   const projected=Math.cos(elevation);
   return {x:Math.sin(direction)*projected,y:-Math.cos(direction)*projected,z:Math.sin(elevation)};
 }
@@ -74,4 +74,21 @@ export function lightHandlePosition(direction:number,elevation:number,width:numb
   const w=clamp(width,1,100000,1),h=clamp(height,1,100000,1),inset=clamp(pad,0,Math.min(w,h)/2,30);
   const key=getLightVector({direction,elevation}),projected=Math.hypot(key.x,key.y);
   return {x:w/2+(key.x/projected)*Math.max(0,w/2-inset),y:h/2+(key.y/projected)*Math.max(0,h/2-inset)};
+}
+
+/** Where the light handle sits: on a sphere of screen radius `radius` around the subject's centre.
+ * A frontal light sits near the centre, a side light on the outline; `behind` marks a back light. */
+export function lightSpherePoint(direction:number,elevation:number,centerX:number,centerY:number,radius:number):{x:number;y:number;behind:boolean} {
+  const key=getLightVector({direction,elevation});
+  return {x:centerX+key.x*radius,y:centerY+key.y*radius,behind:key.z<0};
+}
+
+/** Inverse of lightSpherePoint, so the handle stays exactly under the pointer.
+ * Inside the outline the light keeps the hemisphere it started on (front or behind);
+ * outside it rests on the outline, as a pure side light. */
+export function lightFromPointer(dx:number,dy:number,radius:number,front:boolean):{direction:number;elevation:number} {
+  const r=Math.hypot(dx,dy)/Math.max(1e-6,radius);
+  const direction=Math.hypot(dx,dy)<1e-9?0:Math.round(screenToLightDirection(dx,dy)*10)/10;
+  const elevation=r>=1?0:Math.acos(r)*180/Math.PI*(front?1:-1);
+  return {direction,elevation:Math.round(Math.max(-80,Math.min(85,elevation))*10)/10};
 }

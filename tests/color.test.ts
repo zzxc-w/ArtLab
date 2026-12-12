@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {normalizeHex,hexToRgb,rgbToHex,rgbToHsv,hsvToRgb,srgbToLinear,linearToSrgb,mixLinear,rgbToOklab,oklabToRgb,luminance,contrastRatio,readableInk,buildRamp,generateHarmony} from '../src/color.ts';
 import type {LightSettings,Swatch} from '../src/types.ts';
 
-const light:LightSettings={temperature:.5,strength:.7,shadow:.6,hueShift:12,saturation:1,bounce:.3,ambient:'#7184AD',direction:-30};
+const light:LightSettings={keyColor:'#FFE2C2',strength:.7,shadow:.6,hueShift:12,saturation:1,bounce:.3,ambient:'#7184AD',direction:-30,elevation:45};
 test('HEX and RGB validation and conversion are canonical and bounded',()=>{
   assert.equal(normalizeHex('#a3F'),'#AA33FF');assert.equal(normalizeHex(' aa33ff '),'#AA33FF');
   for(const value of ['#12','1234567','transparent','rgba(0,0,0,0)','#GGGGGG'])assert.equal(normalizeHex(value),null);
@@ -32,13 +32,19 @@ test('Oklab uses D65 reference values, round-trips colors and maps out-of-gamut 
   }
 });
 test('lighting ramps preserve the base and maintain useful value order across extremes',()=>{
-  for(const base of ['#000000','#FFFFFF','#FF0000','#00FF00','#0000FF','#EFB898','#64577E'])for(const temperature of [-1,0,1])for(const strength of [0,1])for(const shadow of [0,1])for(const saturation of [0,1.5]){
-    const ramp=buildRamp(base,{...light,temperature,strength,shadow,saturation,hueShift:temperature*45,bounce:1});
+  for(const base of ['#000000','#FFFFFF','#FF0000','#00FF00','#0000FF','#EFB898','#64577E'])for(const keyColor of ['#A9C8FF','#FFFFFF','#FFD0A0','#FF2BD6'])for(const ambient of ['#000000','#3A4C5E','#FFFFFF','#7A2BFF'])for(const strength of [0,1])for(const shadow of [0,1])for(const saturation of [0,1.5]){
+    const ramp=buildRamp(base,{...light,keyColor,ambient,strength,shadow,saturation,hueShift:45,bounce:1});
     assert.equal(ramp.base,base);assert.ok(Object.values(ramp).every(hex=>/^#[0-9A-F]{6}$/.test(hex)));
     assert.ok(luminance(ramp.highlight)>=luminance(ramp.halftone));assert.ok(luminance(ramp.halftone)>=luminance(base));assert.ok(luminance(ramp.shadow)<=luminance(base));assert.ok(luminance(ramp.reflected)<=luminance(ramp.halftone));assert.ok(luminance(ramp.reflected)>=luminance(ramp.shadow));
   }
   const noBounce=buildRamp('#EFB898',{...light,bounce:0});assert.equal(noBounce.reflected,noBounce.shadow);
-  assert.notEqual(buildRamp('#EFB898',{...light,temperature:-1}).highlight,buildRamp('#EFB898',{...light,temperature:1}).highlight);
+  assert.notEqual(buildRamp('#EFB898',{...light,keyColor:'#A9C8FF'}).highlight,buildRamp('#EFB898',{...light,keyColor:'#FFB060'}).highlight);
+  // The environment colour drives the shadow: a dark blue-purple room gives a deeper, cooler shadow.
+  const dayShadow=buildRamp('#EFB898',{...light,ambient:'#9DB8DC'}).shadow,nightShadow=buildRamp('#EFB898',{...light,ambient:'#1E1840'}).shadow;
+  assert.ok(luminance(nightShadow)<luminance(dayShadow),'darker surroundings, deeper shadow');
+  const hueOf=(hex:string)=>{const l=rgbToOklab(hexToRgb(hex));return Math.atan2(l.b,l.a)*180/Math.PI;};
+  assert.ok(hueOf(nightShadow)<hueOf('#EFB898'),'a violet environment pulls the shadow hue toward violet');
+  const warm=buildRamp('#F0F0F0',{...light,keyColor:'#FFB060',strength:1});const w=hexToRgb(warm.highlight);assert.ok(w.r>w.b,'a warm key warms the highlight on a neutral material');
   assert.notEqual(buildRamp('#EFB898',{...light,ambient:'#FF0000',bounce:1}).reflected,buildRamp('#EFB898',{...light,ambient:'#0000FF',bounce:1}).reflected);
 });
 test('harmony generation preserves the selected anchor and locked colors without mutation',()=>{

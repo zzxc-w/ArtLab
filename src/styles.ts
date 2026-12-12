@@ -2,7 +2,7 @@ import type { LightSettings, ShadowStyle, Study, Swatch } from './types';
 
 export interface PaletteStyle {
   id:string; name:string; subtitle:string; description:string;
-  /** Skin, hair, cloth, accent, backdrop. Additional materials repeat the order. */
+  /** Skin, hair, eyes, jacket, inner top, straps, metal, armour. Additional materials repeat the order. */
   colors:readonly string[];
   light?:Readonly<Partial<LightSettings>>;
 }
@@ -10,14 +10,14 @@ export interface PaletteStyle {
 // Appearance-based descriptions are intentional: these are useful starting
 // palettes, not claims to reproduce any particular illustrator's technique.
 export const paletteStyles:readonly PaletteStyle[]=[
-  {id:'clear-anime',name:'Clear anime',subtitle:'日系赛璐璐',description:'Peach skin, midnight hair, cool blue cloth, and a bright red accent.',colors:['#F4C7AE','#29364E','#6C9DC1','#DA5B61','#DCE9EC']},
-  {id:'soft-pastel',name:'Soft pastel',subtitle:'柔和粉彩',description:'Gentle pinks, lavender hair, muted mint, and a warm cream background.',colors:['#F1CCBF','#A498B6','#A6C8BD','#D698AC','#F0E7D7']},
-  {id:'coastal-light',name:'Coastal light',subtitle:'清透海盐',description:'Fresh sea-glass colors with sandy warmth and an open, airy blue.',colors:['#EBC4A9','#4E6570','#78B9BD','#E1B975','#E1EFEB']},
-  {id:'warm-nostalgic',name:'Warm nostalgic',subtitle:'暖调复古',description:'Amber, walnut, and rust, balanced by faded teal.',colors:['#DDB08C','#57433B','#77918B','#C57C4E','#D4C4A5']},
-  {id:'muted-editorial',name:'Muted illustration',subtitle:'低饱和插画',description:'Quiet slate and sage with a restrained terracotta accent.',colors:['#D5B39E','#50545F','#939E8D','#B87968','#DEDBCF']},
-  {id:'vivid-pop',name:'Vivid pop',subtitle:'高彩撞色',description:'Strong cobalt and coral, anchored by deep violet and warm skin.',colors:['#F1B793','#342B58','#456ECB','#F07568','#E5CF74']},
-  {id:'night-neon',name:'Night neon',subtitle:'霓虹夜色',description:'Violet, teal, and magenta against deep blue for a night illustration.',colors:['#D5A9B7','#292844','#457C91','#DB6AA9','#232C4D']},
-  {id:'earthy-gouache',name:'Earthy paint',subtitle:'自然厚涂',description:'Clay, moss, ochre, and warm paper with a subdued painted feel.',colors:['#D5AB8B','#5C5348','#858D62','#C29A52','#D6CBB3']}
+  {id:'clear-anime',name:'Clear anime',subtitle:'日系赛璐璐',description:'Peach skin, midnight hair, cool blue cloth, and a bright red accent.',colors:['#F4C7AE','#29364E','#4E8FD6','#6C9DC1','#F2F0EC','#3A3F4E','#DA5B61','#B9BDC8']},
+  {id:'soft-pastel',name:'Soft pastel',subtitle:'柔和粉彩',description:'Gentle pinks, lavender hair, muted mint, and a warm cream background.',colors:['#F3D2C5','#B4A2CF','#8FBFD8','#A6C8BD','#F6EEE6','#C79AAE','#E8C98F','#D9D1DA']},
+  {id:'coastal-light',name:'Coastal light',subtitle:'清透海盐',description:'Fresh sea-glass colors with sandy warmth and an open, airy blue.',colors:['#EBC4A9','#4E6570','#3FA6B5','#78B9BD','#F2EEE4','#8A6F57','#E1B975','#B8BCB6']},
+  {id:'warm-nostalgic',name:'Warm nostalgic',subtitle:'暖调复古',description:'Amber, walnut, and rust, balanced by faded teal.',colors:['#DDB08C','#57433B','#8E6A2E','#77918B','#E6D7BC','#6E4A33','#C57C4E','#A08D78']},
+  {id:'muted-editorial',name:'Muted illustration',subtitle:'低饱和插画',description:'Quiet slate and sage with a restrained terracotta accent.',colors:['#D5B39E','#50545F','#6F7F86','#939E8D','#E2DED3','#5A4E46','#B87968','#9C9A93']},
+  {id:'vivid-pop',name:'Vivid pop',subtitle:'高彩撞色',description:'Strong cobalt and coral, anchored by deep violet and warm skin.',colors:['#F1B793','#342B58','#F0C240','#456ECB','#FFFFFF','#2A2638','#F07568','#C9CCD6']},
+  {id:'night-neon',name:'Night neon',subtitle:'霓虹夜色',description:'Violet, teal, and magenta against deep blue for a night illustration.',colors:['#D5A9B7','#292844','#5EE2E8','#457C91','#1E1D33','#141322','#DB6AA9','#5B5F7A']},
+  {id:'earthy-gouache',name:'Earthy paint',subtitle:'自然厚涂',description:'Clay, moss, ochre, and warm paper with a subdued painted feel.',colors:['#D5AB8B','#5C5348','#7A8B4F','#858D62','#E3D7BF','#4F4034','#C29A52','#8E8A7C']}
 ];
 
 export interface ShadowStylePreset {
